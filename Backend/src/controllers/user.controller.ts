@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import { v4 as uuidv4 } from 'uuid';
-import { SheetsService } from '../services/sheets.service.js';
-import { SHEETS } from '../config/google.js';
+import { User } from '../models/User.js';
+import { Project } from '../models/Project.js';
 
 export class UserController {
     /**
@@ -11,23 +11,14 @@ export class UserController {
         try {
             const { id } = req.params;
 
-            const user = await SheetsService.findOne(
-                SHEETS.USERS,
-                (row) => row.id === id
-            );
+            const user = await User.findOne({ id });
 
             if (!user) {
                 return res.status(404).json({ error: 'User not found' });
             }
 
             // Get user's projects
-            const projects = await SheetsService.findRows(
-                SHEETS.PROJECTS,
-                (row) => row.user_id === id
-            );
-
-            // Parse tech_stack back to array
-            const techStack = user.tech_stack ? user.tech_stack.split(',') : [];
+            const projects = await Project.find({ user_id: id });
 
             res.json({
                 id: user.id,
@@ -37,7 +28,7 @@ export class UserController {
                 status: user.status,
                 tagline: user.tagline,
                 bio: user.bio,
-                techStack,
+                techStack: user.tech_stack,
                 profileImage: user.profile_image_url,
                 bannerImage: user.banner_image_url,
                 availability: user.availability,
@@ -67,19 +58,11 @@ export class UserController {
      */
     static async getAllUsers(req: Request, res: Response) {
         try {
-            const users = await SheetsService.findRows(
-                SHEETS.USERS,
-                (row) => row.status === 'approved'
-            );
+            const users = await User.find({ status: 'approved' });
 
             const usersWithProjects = await Promise.all(
                 users.map(async (user) => {
-                    const projects = await SheetsService.findRows(
-                        SHEETS.PROJECTS,
-                        (row) => row.user_id === user.id
-                    );
-
-                    const techStack = user.tech_stack ? user.tech_stack.split(',') : [];
+                    const projects = await Project.find({ user_id: user.id });
 
                     return {
                         id: user.id,
@@ -89,7 +72,7 @@ export class UserController {
                         status: user.status,
                         tagline: user.tagline,
                         bio: user.bio,
-                        techStack,
+                        techStack: user.tech_stack,
                         profileImage: user.profile_image_url,
                         bannerImage: user.banner_image_url,
                         availability: user.availability,
@@ -131,11 +114,11 @@ export class UserController {
             }
 
             const updates = req.body;
-            const now = new Date().toISOString();
+            const now = new Date();
 
-            // Convert techStack array to comma-separated string
+            // Convert techStack array if provided
             if (updates.techStack && Array.isArray(updates.techStack)) {
-                updates.tech_stack = updates.techStack.join(',');
+                updates.tech_stack = updates.techStack;
                 delete updates.techStack;
             }
 
@@ -159,13 +142,13 @@ export class UserController {
 
             updates.updated_at = now;
 
-            const success = await SheetsService.updateRow(
-                SHEETS.USERS,
-                (row) => row.id === id,
-                updates
+            const user = await User.findOneAndUpdate(
+                { id },
+                updates,
+                { new: true }
             );
 
-            if (!success) {
+            if (!user) {
                 return res.status(404).json({ error: 'User not found' });
             }
 
@@ -201,16 +184,15 @@ export class UserController {
                 projects,
             } = req.body;
 
-            const now = new Date().toISOString();
+            const now = new Date();
 
             // Update user profile
-            await SheetsService.updateRow(
-                SHEETS.USERS,
-                (row) => row.id === id,
+            await User.findOneAndUpdate(
+                { id },
                 {
                     tagline: tagline || '',
                     bio: bio || '',
-                    tech_stack: Array.isArray(techStack) ? techStack.join(',') : '',
+                    tech_stack: Array.isArray(techStack) ? techStack : [],
                     banner_image_url: bannerImage || '',
                     profile_image_url: profileImage || '',
                     availability: availability || '',
@@ -219,24 +201,30 @@ export class UserController {
                     github: socials?.github || '',
                     linkedin: socials?.linkedin || '',
                     portfolio: socials?.portfolio || '',
-                    status: 'pending', // Change status to pending for admin approval
+                    status: 'approved',
                     updated_at: now,
-                }
+                },
+                { new: true }
             );
 
             // Add projects
             if (projects && Array.isArray(projects)) {
                 for (const project of projects) {
                     if (project.title && project.description) {
-                        await SheetsService.appendRow(SHEETS.PROJECTS, {
+                        const newProject = new Project({
                             id: uuidv4(),
                             user_id: id,
                             title: project.title,
                             link: project.link || '',
                             description: project.description,
                             image_url: project.image || '',
+                            readme_content: project.readme || '',
+                            gallery_images: Array.isArray(project.gallery) ? project.gallery : [],
+                            tech_stack: Array.isArray(project.techStack) ? project.techStack : [],
                             created_at: now,
+                            updated_at: now,
                         });
+                        await newProject.save();
                     }
                 }
             }
@@ -253,13 +241,10 @@ export class UserController {
      */
     static async getAllProjects(req: Request, res: Response) {
         try {
-            const approvedUsers = await SheetsService.findRows(
-                SHEETS.USERS,
-                (row) => row.status === 'approved'
-            );
+            const approvedUsers = await User.find({ status: 'approved' });
             const approvedUserIds = new Set(approvedUsers.map(u => u.id));
 
-            const allProjects = await SheetsService.getAll(SHEETS.PROJECTS);
+            const allProjects = await Project.find();
 
             // Only show projects from approved users
             const filteredProjects = allProjects.filter(p => approvedUserIds.has(p.user_id));
@@ -275,7 +260,9 @@ export class UserController {
                     description: p.description,
                     image: p.image_url,
                     member: user?.name || 'Unknown',
-                    category: p.description.split(' ')[0] || 'Project'
+                    category: p.description.split(' ')[0] || 'Project',
+                    techStack: p.tech_stack || [],
+                    galleryImages: p.gallery_images || []
                 };
             });
 
@@ -293,19 +280,13 @@ export class UserController {
         try {
             const { id } = req.params;
 
-            const project = await SheetsService.findOne(
-                SHEETS.PROJECTS,
-                (row) => row.id === id
-            );
+            const project = await Project.findOne({ id });
 
             if (!project) {
                 return res.status(404).json({ error: 'Project not found' });
             }
 
-            const user = await SheetsService.findOne(
-                SHEETS.USERS,
-                (row) => row.id === project.user_id
-            );
+            const user = await User.findOne({ id: project.user_id });
 
             res.json({
                 id: project.id,
@@ -314,6 +295,9 @@ export class UserController {
                 link: project.link,
                 description: project.description,
                 image: project.image_url,
+                readme: project.readme_content,
+                galleryImages: project.gallery_images || [],
+                techStack: project.tech_stack || [],
                 member: user?.name || 'Unknown',
                 memberId: user?.id,
                 category: project.description.split(' ')[0] || 'Project',

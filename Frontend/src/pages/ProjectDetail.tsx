@@ -2,6 +2,7 @@ import React from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { ArrowLeft, Calendar, Users, Layers, ExternalLink } from 'lucide-react';
 import Button from '../components/ui/Button';
+import MarkdownRenderer from '../components/MarkdownRenderer';
 import apiService from '../services/api.service';
 
 const ProjectDetail: React.FC = () => {
@@ -72,40 +73,32 @@ const ProjectDetail: React.FC = () => {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-24">
                 {/* Main Content */}
                 <div className="lg:col-span-8 space-y-12">
-                    <section className="space-y-4">
-                        <h2 className="text-2xl font-bold text-zinc-900 dark:text-white">The Challenge</h2>
-                        <p className="text-zinc-600 dark:text-zinc-400 leading-loose text-lg">
-                            {project.challenge}
-                        </p>
-                    </section>
+                    {/* README Section - Rendered from Markdown */}
+                    {project.readme && (
+                        <section className="space-y-4 prose-lg max-w-none">
+                            <MarkdownRenderer content={project.readme} />
+                        </section>
+                    )}
 
-                    <section className="space-y-4">
-                        <h2 className="text-2xl font-bold text-zinc-900 dark:text-white">The Solution</h2>
-                        <p className="text-zinc-600 dark:text-zinc-400 leading-loose text-lg">
-                            {project.solution}
-                        </p>
-                    </section>
-
-                    {/* Image Grid */}
-                    <div className="grid grid-cols-1 gap-6">
-                        <div className="aspect-[16/10] bg-zinc-100 dark:bg-zinc-800 rounded-3xl border border-zinc-200 dark:border-zinc-800" />
-                        <div className="grid grid-cols-2 gap-6">
-                            <div className="aspect-square bg-zinc-100 dark:bg-zinc-800 rounded-3xl border border-zinc-200 dark:border-zinc-800" />
-                            <div className="aspect-square bg-zinc-100 dark:bg-zinc-800 rounded-3xl border border-zinc-200 dark:border-zinc-800" />
-                        </div>
-                    </div>
-
-                    {/* Results (Optional if from backend) */}
-                    {project.results && (
-                        <section className="py-8 border-y border-zinc-200 dark:border-zinc-800">
-                            <h2 className="text-2xl font-bold text-zinc-900 dark:text-white mb-8">Key Results</h2>
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-8">
-                                {project.results.map((res: any) => (
-                                    <div key={res.label}>
-                                        <div className="text-4xl font-bold text-emerald-500 mb-1">{res.value}</div>
-                                        <div className="text-sm font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wide">{res.label}</div>
+                    {/* Gallery Section */}
+                    {project.galleryImages && project.galleryImages.length > 0 && (
+                        <section className="space-y-6">
+                            <h2 className="text-2xl font-bold text-zinc-900 dark:text-white">Project Gallery</h2>
+                            <div className="grid grid-cols-1 gap-6">
+                                {project.galleryImages.map((image: string, idx: number) => (
+                                    <div key={idx} className="aspect-video rounded-3xl bg-zinc-100 dark:bg-zinc-800 overflow-hidden border border-zinc-200 dark:border-zinc-800">
+                                        <img src={image} alt={`Gallery ${idx + 1}`} className="w-full h-full object-cover" />
                                     </div>
                                 ))}
+                                {project.galleryImages.length === 2 && (
+                                    <div className="grid grid-cols-2 gap-6">
+                                        {project.galleryImages.slice(0, 2).map((image: string, idx: number) => (
+                                            <div key={idx} className="aspect-square rounded-3xl bg-zinc-100 dark:bg-zinc-800 overflow-hidden border border-zinc-200 dark:border-zinc-800">
+                                                <img src={image} alt={`Gallery ${idx + 1}`} className="w-full h-full object-cover" />
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
                             </div>
                         </section>
                     )}
@@ -131,11 +124,15 @@ const ProjectDetail: React.FC = () => {
                         <div className="space-y-3">
                             <h3 className="text-sm font-bold text-zinc-900 dark:text-white flex items-center gap-2"><Layers size={16} /> Tech Stack</h3>
                             <div className="flex flex-wrap gap-2">
-                                {project.stack?.map((tech: string) => (
-                                    <span key={tech} className="px-3 py-1 bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg text-xs font-semibold text-zinc-600 dark:text-zinc-300">
-                                        {tech}
-                                    </span>
-                                )) || <span className="text-xs text-zinc-500 italic">No stack listed</span>}
+                                {project.techStack?.length > 0 ? (
+                                    project.techStack.map((tech: string) => (
+                                        <span key={tech} className="px-3 py-1 bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg text-xs font-semibold text-zinc-600 dark:text-zinc-300">
+                                            {tech}
+                                        </span>
+                                    ))
+                                ) : (
+                                    <span className="text-xs text-zinc-500 italic">No tech stack listed</span>
+                                )}
                             </div>
                         </div>
 

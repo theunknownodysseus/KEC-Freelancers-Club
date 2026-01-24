@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
-import { SheetsService } from '../services/sheets.service.js';
-import { SHEETS } from '../config/google.js';
+import { User } from '../models/User.js';
+import { Project } from '../models/Project.js';
 
 export class AdminController {
     /**
@@ -8,19 +8,11 @@ export class AdminController {
      */
     static async getPendingUsers(req: Request, res: Response) {
         try {
-            const pendingUsers = await SheetsService.findRows(
-                SHEETS.USERS,
-                (row) => row.status === 'pending'
-            );
+            const pendingUsers = await User.find({ status: 'pending' });
 
             const usersWithProjects = await Promise.all(
                 pendingUsers.map(async (user) => {
-                    const projects = await SheetsService.findRows(
-                        SHEETS.PROJECTS,
-                        (row) => row.user_id === user.id
-                    );
-
-                    const techStack = user.tech_stack ? user.tech_stack.split(',') : [];
+                    const projects = await Project.find({ user_id: user.id });
 
                     return {
                         id: user.id,
@@ -30,7 +22,7 @@ export class AdminController {
                         status: user.status,
                         tagline: user.tagline,
                         bio: user.bio,
-                        techStack,
+                        techStack: user.tech_stack,
                         profileImage: user.profile_image_url,
                         bannerImage: user.banner_image_url,
                         availability: user.availability,
@@ -65,16 +57,16 @@ export class AdminController {
         try {
             const { id } = req.params;
 
-            const success = await SheetsService.updateRow(
-                SHEETS.USERS,
-                (row) => row.id === id,
+            const user = await User.findOneAndUpdate(
+                { id },
                 {
                     status: 'approved',
-                    updated_at: new Date().toISOString(),
-                }
+                    updated_at: new Date(),
+                },
+                { new: true }
             );
 
-            if (!success) {
+            if (!user) {
                 return res.status(404).json({ error: 'User not found' });
             }
 
@@ -92,38 +84,9 @@ export class AdminController {
         try {
             const { id } = req.params;
 
-            // Option 1: Delete the user
-            const success = await SheetsService.deleteRow(
-                SHEETS.USERS,
-                (row) => row.id === id
-            );
-
-            // Option 2: Mark as rejected (uncomment if you prefer this)
-            // const success = await SheetsService.updateRow(
-            //   SHEETS.USERS,
-            //   (row) => row.id === id,
-            //   {
-            //     status: 'rejected',
-            //     updated_at: new Date().toISOString(),
-            //   }
-            // );
-
-            if (!success) {
-                return res.status(404).json({ error: 'User not found' });
-            }
-
-            // Also delete user's projects
-            const projects = await SheetsService.findRows(
-                SHEETS.PROJECTS,
-                (row) => row.user_id === id
-            );
-
-            for (const project of projects) {
-                await SheetsService.deleteRow(
-                    SHEETS.PROJECTS,
-                    (row) => row.id === project.id
-                );
-            }
+            // Delete the user and their projects
+            await User.deleteOne({ id });
+            await Project.deleteMany({ user_id: id });
 
             res.json({ message: 'User rejected successfully' });
         } catch (error: any) {

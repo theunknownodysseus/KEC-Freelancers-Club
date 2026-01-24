@@ -1,7 +1,7 @@
 import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
-import { initializeSheets } from './config/google.js';
+import { connectDB } from './config/mongodb.js';
 import authRoutes from './routes/auth.routes.js';
 import userRoutes from './routes/user.routes.js';
 import adminRoutes from './routes/admin.routes.js';
@@ -52,13 +52,13 @@ app.use((err: Error, req: Request, res: Response, next: NextFunction) => {
     });
 });
 
-// Initialize Google Sheets and start server
+// Initialize MongoDB and start server
 async function startServer() {
     try {
         console.log('🚀 Starting server...');
 
-        // Initialize Google Sheets
-        await initializeSheets();
+        // Initialize MongoDB
+        await connectDB();
 
         app.listen(PORT, () => {
             console.log(`✅ Server running on http://localhost:${PORT}`);

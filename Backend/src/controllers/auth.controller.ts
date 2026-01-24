@@ -1,7 +1,6 @@
 import { Request, Response } from 'express';
 import { v4 as uuidv4 } from 'uuid';
-import { SheetsService } from '../services/sheets.service.js';
-import { SHEETS } from '../config/google.js';
+import { User } from '../models/User.js';
 import { hashPassword, comparePassword } from '../utils/password.js';
 import { generateToken } from '../utils/jwt.js';
 
@@ -19,10 +18,7 @@ export class AuthController {
             }
 
             // Check if user already exists
-            const existingUser = await SheetsService.findOne(
-                SHEETS.USERS,
-                (row) => row.email === email
-            );
+            const existingUser = await User.findOne({ email });
 
             if (existingUser) {
                 return res.status(400).json({ error: 'User with this email already exists' });
@@ -33,18 +29,18 @@ export class AuthController {
 
             // Create user
             const userId = uuidv4();
-            const now = new Date().toISOString();
+            const now = new Date();
 
-            await SheetsService.appendRow(SHEETS.USERS, {
+            const user = new User({
                 id: userId,
                 name,
                 email,
                 password_hash: passwordHash,
                 role: 'user',
-                status: 'incomplete', // Will change to 'pending' after onboarding
+                status: 'incomplete',
                 tagline: '',
                 bio: '',
-                tech_stack: '',
+                tech_stack: [],
                 profile_image_url: '',
                 banner_image_url: '',
                 availability: '',
@@ -56,6 +52,8 @@ export class AuthController {
                 created_at: now,
                 updated_at: now,
             });
+
+            await user.save();
 
             // Generate token
             const token = generateToken({
@@ -106,10 +104,7 @@ export class AuthController {
             }
 
             // Find user
-            const user = await SheetsService.findOne(
-                SHEETS.USERS,
-                (row) => row.email === email
-            );
+            const user = await User.findOne({ email });
 
             if (!user) {
                 return res.status(401).json({ error: 'Invalid credentials' });
@@ -129,9 +124,6 @@ export class AuthController {
                 role: user.role,
             });
 
-            // Parse tech_stack back to array
-            const techStack = user.tech_stack ? user.tech_stack.split(',') : [];
-
             res.json({
                 message: 'Login successful',
                 token,
@@ -143,7 +135,7 @@ export class AuthController {
                     status: user.status,
                     tagline: user.tagline,
                     bio: user.bio,
-                    techStack,
+                    techStack: user.tech_stack,
                     profileImage: user.profile_image_url,
                     bannerImage: user.banner_image_url,
                     availability: user.availability,
@@ -171,17 +163,11 @@ export class AuthController {
                 return res.status(401).json({ error: 'Not authenticated' });
             }
 
-            const user = await SheetsService.findOne(
-                SHEETS.USERS,
-                (row) => row.id === req.user!.userId
-            );
+            const user = await User.findOne({ id: req.user.userId });
 
             if (!user) {
                 return res.status(404).json({ error: 'User not found' });
             }
-
-            // Parse tech_stack back to array
-            const techStack = user.tech_stack ? user.tech_stack.split(',') : [];
 
             res.json({
                 id: user.id,
@@ -191,7 +177,7 @@ export class AuthController {
                 status: user.status,
                 tagline: user.tagline,
                 bio: user.bio,
-                techStack,
+                techStack: user.tech_stack,
                 profileImage: user.profile_image_url,
                 bannerImage: user.banner_image_url,
                 availability: user.availability,

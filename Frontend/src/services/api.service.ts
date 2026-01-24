@@ -141,6 +141,26 @@ class ApiService {
         });
         return response.data.url;
     }
+
+    async uploadProjectReadme(file: File, projectId: string) {
+        const formData = new FormData();
+        formData.append('readme', file);
+        formData.append('projectId', projectId);
+        const response = await this.client.post('/upload/project-readme', formData, {
+            headers: { 'Content-Type': 'multipart/form-data' },
+        });
+        return response.data.content;
+    }
+
+    async uploadGalleryImage(file: File, projectId: string) {
+        const formData = new FormData();
+        formData.append('image', file);
+        formData.append('projectId', projectId);
+        const response = await this.client.post('/upload/gallery-image', formData, {
+            headers: { 'Content-Type': 'multipart/form-data' },
+        });
+        return response.data.url;
+    }
 }
 
 export default new ApiService();
